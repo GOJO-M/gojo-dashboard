@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GOJO DASHBOARD</title>
+  <style>
+    :root { --bg:#07080f; --card:#101322; --accent:#7c3aed; --accent2:#06b6d4; --text:#f1f5f9; --muted:#94a3b8; --danger:#ef4444; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:radial-gradient(circle at top,#1e1b4b 0%,#07080f 60%); color:var(--text); min-height:100vh; padding:16px; }
+    .container { max-width:900px; margin:0 auto; }
+    .card { background:rgba(16,19,34,0.92); border:1px solid #262b47; border-radius:14px; padding:18px; margin-bottom:14px; box-shadow:0 8px 30px rgba(0,0,0,0.4); }
+    h1 { margin:0 0 6px; font-size:1.6rem; background:linear-gradient(90deg,#a78bfa,#22d3ee); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    h2 { margin:0 0 12px; font-size:1.05rem; color:#c4b5fd; }
+    input, select, button { width:100%; padding:10px 12px; border-radius:8px; border:1px solid #2e3458; background:#0b0d18; color:#fff; margin-bottom:8px; font-size:0.95rem; }
+    button { background:linear-gradient(90deg,var(--accent),var(--accent2)); border:none; font-weight:600; cursor:pointer; }
+    button.danger { background:var(--danger); }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .hidden { display:none !important; }
+    .pill { display:inline-block; background:#1e293b; padding:4px 10px; border-radius:999px; font-size:0.8rem; margin:2px; }
+    .user-item { display:flex; justify-content:space-between; align-items:center; background:#0b0d18; padding:8px 12px; border-radius:8px; margin-bottom:6px; border:1px solid #1e243d; }
+    .user-item button { width:auto; margin:0; padding:6px 10px; font-size:0.8rem; }
+    .muted { color:var(--muted); font-size:0.85rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- Login Screen -->
+  <div id="loginBox" class="card" style="max-width:420px;margin:60px auto;">
+    <h1>GOJO DASHBOARD</h1>
+    <p class="muted">Authorized Login Required</p>
+    <input id="apiUrl" value="https://gojo-loud-backend2.onrender.com" placeholder="Render Backend URL" />
+    <input id="loginUser" placeholder="Login ID" />
+    <input id="loginPass" type="password" placeholder="Password" />
+    <button onclick="login()">Sign In</button>
+    <p id="loginErr" class="muted" style="color:#f87171;"></p>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="dashBox" class="hidden">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <h1>GOJO DASHBOARD</h1>
+        <span id="statusText" class="muted">Connected</span>
+      </div>
+      <button class="danger" style="width:auto;" onclick="logout()">Logout</button>
+    </div>
+
+    <!-- VC Join & Limited Leave -->
+    <div class="card">
+      <h2>Voice Channel Controls (Join / Limited Leave)</h2>
+      <div class="row">
+        <input id="guildId" placeholder="Server (Guild) ID" />
+        <input id="channelId" placeholder="Voice Channel ID" />
+      </div>
+      <div class="row">
+        <input id="groupKey" placeholder="Group (e.g. g1, g2) — optional" />
+        <input id="botLimit" type="number" placeholder="Bot Count (e.g. 3) — optional" />
+      </div>
+      <div class="row">
+        <button onclick="joinVC()">Join VC</button>
+        <button class="danger" onclick="leaveVC()">Leave VC (Limited)</button>
+      </div>
+    </div>
+
+    <!-- High-Gain Audio -->
+    <div class="card">
+      <h2>High-Gain Soundboard (Up to 3000%)</h2>
+      <input id="soundName" placeholder="Audio filename (e.g. track.mp3)" />
+      <label class="muted">Volume: <span id="volLabel">100</span>%</label>
+      <input id="volSlider" type="range" min="0" max="3000" value="100" oninput="document.getElementById('volLabel').innerText=this.value" />
+      <div class="row">
+        <button onclick="playAudio(false)">Play Once</button>
+        <button onclick="playAudio(true)">Loop Audio</button>
+      </div>
+      <button class="danger" onclick="stopAudio()">Stop Audio</button>
+      <div style="margin-top:8px;">
+        <input id="uploadFile" type="file" accept="audio/*" />
+        <button onclick="uploadSound()">Upload Sound to Backend</button>
+      </div>
+    </div>
+
+    <!-- Authorized Users List -->
+    <div class="card">
+      <h2>Authorized Users (Synced with .users)</h2>
+      <div class="row">
+        <input id="addDiscordId" placeholder="Discord User ID to grant access" />
+        <button onclick="addDiscordUser()">Add Discord User</button>
+      </div>
+      <div id="usersList"></div>
+    </div>
+
+    <!-- Bot Fleet Status -->
+    <div class="card">
+      <h2>Connected Bots</h2>
+      <button onclick="loadStatus()">Refresh Status</button>
+      <div id="botList" style="margin-top:8px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let TOKEN = localStorage.getItem('gojo_token') || '';
+let API = localStorage.getItem('gojo_api') || 'https://gojo-loud-backend2.onrender.com';
+const DEVICE_ID = localStorage.getItem('gojo_device') || (() => {
+  const id = 'dev_' + Math.random().toString(36).slice(2, 12);
+  localStorage.setItem('gojo_device', id);
+  return id;
+})();
+
+async function req(path, opts = {}) {
+  opts.headers = Object.assign({ 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, opts.headers || {});
+  const res = await fetch(API + path, opts);
+  return res.json();
+}
+
+async function login() {
+  API = document.getElementById('apiUrl').value.trim().replace(/\/$/, '');
+  localStorage.setItem('gojo_api', API);
+  const res = await fetch(API + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: document.getElementById('loginUser').value.trim(),
+      password: document.getElementById('loginPass').value.trim(),
+      device_id: DEVICE_ID
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) { document.getElementById('loginErr').innerText = data.error || 'Login failed'; return; }
+  TOKEN = data.token;
+  localStorage.setItem('gojo_token', TOKEN);
+  showDash();
+}
+
+function logout() { localStorage.removeItem('gojo_token'); TOKEN = ''; location.reload(); }
+
+function showDash() {
+  document.getElementById('loginBox').classList.add('hidden');
+  document.getElementById('dashBox').classList.remove('hidden');
+  loadStatus();
+  loadUsers();
+}
+
+async function loadStatus() {
+  const d = await req('/api/bots/status');
+  document.getElementById('statusText').innerText = `${d.total || 0} bots loaded`;
+  document.getElementById('botList').innerHTML = (d.bots || []).map(b =>
+    `<span class="pill">${b.name} (${b.group}) ${b.ready ? '🟢' : '🔴'}</span>`
+  ).join('');
+}
+
+async function loadUsers() {
+  const d = await req('/api/users');
+  let html = `<div class="user-item"><span><b>Owner Discord ID:</b> ${d.owner_id}</span></div>`;
+  (d.allowed_discord_ids || []).forEach(id => {
+    html += `<div class="user-item"><span>Discord ID: ${id}</span><button class="danger" onclick="removeDiscordUser('${id}')">Remove</button></div>`;
+  });
+  Object.entries(d.dashboard_logins || {}).forEach(([u, m]) => {
+    html += `<div class="user-item"><span>Login: <b>${u}</b> (${m.role})</span><span class="muted">${m.active ? 'Active' : 'Revoked'}</span></div>`;
+  });
+  document.getElementById('usersList').innerHTML = html;
+}
+
+async function addDiscordUser() {
+  const uid = document.getElementById('addDiscordId').value.trim();
+  if (!uid) return;
+  await req('/api/users/discord', { method: 'POST', body: JSON.stringify({ user_id: uid }) });
+  document.getElementById('addDiscordId').value = '';
+  loadUsers();
+}
+
+async function removeDiscordUser(uid) {
+  await req('/api/users/discord', { method: 'DELETE', body: JSON.stringify({ user_id: uid }) });
+  loadUsers();
+}
+
+async function joinVC() {
+  const d = await req('/api/vc/join', {
+    method: 'POST',
+    body: JSON.stringify({
+      channel_id: document.getElementById('channelId').value.trim(),
+      group: document.getElementById('groupKey').value.trim(),
+      limit: document.getElementById('botLimit').value.trim()
+    })
+  });
+  alert(`Joined ${d.joined ?? 0} bot(s)`);
+}
+
+async function leaveVC() {
+  const d = await req('/api/vc/leave', {
+    method: 'POST',
+    body: JSON.stringify({
+      guild_id: document.getElementById('guildId').value.trim(),
+      group: document.getElementById('groupKey').value.trim(),
+      limit: document.getElementById('botLimit').value.trim()
+    })
+  });
+  alert(`Disconnected ${d.left ?? 0} bot(s)`);
+}
+
+async function playAudio(loop) {
+  await req('/api/audio/play', {
+    method: 'POST',
+    body: JSON.stringify({
+      guild_id: document.getElementById('guildId').value.trim(),
+      filename: document.getElementById('soundName').value.trim(),
+      volume: parseInt(document.getElementById('volSlider').value, 10),
+      group: document.getElementById('groupKey').value.trim(),
+      loop
+    })
+  });
+}
+
+async function stopAudio() {
+  await req('/api/audio/stop', {
+    method: 'POST',
+    body: JSON.stringify({
+      guild_id: document.getElementById('guildId').value.trim(),
+      group: document.getElementById('groupKey').value.trim()
+    })
+  });
+}
+
+async function uploadSound() {
+  const f = document.getElementById('uploadFile').files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append('file', f);
+  const res = await fetch(API + '/api/sounds', { method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN }, body: fd });
+  const d = await res.json();
+  if (d.filename) document.getElementById('soundName').value = d.filename;
+  alert(d.ok ? `Uploaded ${d.filename}` : (d.error || 'Upload failed'));
+}
+
+if (TOKEN) showDash();
+</script>
+</body>
+</html>
