@@ -249,6 +249,47 @@ async function uploadSound() {
   alert(d.ok ? `Uploaded ${d.filename}` : (d.error || 'Upload failed'));
 }
 
+ async function loadTokens() {
+  const d = await req('/api/tokens');
+  let html = '';
+  Object.entries(d.groups || {}).forEach(([gkey, gval]) => {
+    html += `<div class="muted" style="margin:6px 0 4px;"><b>${gkey}</b> (${gval.name}) — ${gval.count} token(s)</div>`;
+    (gval.tokens || []).forEach(t => {
+      html += `<div class="user-item"><span>${t.masked}</span><button class="danger" onclick="removeToken('${gkey}', ${t.index})">Remove</button></div>`;
+    });
+  });
+  if ((d.extra_tokens || []).length) {
+    html += `<div class="muted" style="margin:6px 0 4px;"><b>extra</b> — ${d.extra_tokens.length} token(s)</div>`;
+    d.extra_tokens.forEach(t => {
+      html += `<div class="user-item"><span>${t.masked}</span><button class="danger" onclick="removeToken('extra', ${t.index})">Remove</button></div>`;
+    });
+  }
+  document.getElementById('tokList').innerHTML = html || '<p class="muted">No tokens saved yet.</p>';
+}
+
+async function addTokens() {
+  const tokens = document.getElementById('tokInput').value.trim();
+  const group = document.getElementById('tokGroup').value;
+  if (!tokens) return;
+  const d = await req('/api/tokens/add', {
+    method: 'POST',
+    body: JSON.stringify({ group, tokens })
+  });
+  document.getElementById('tokInput').value = '';
+  alert(d.ok ? `Added ${d.added} token(s). Total bots loaded: ${d.total_loaded}` : (d.error || 'Error adding tokens'));
+  loadTokens();
+  loadStatus();
+}
+
+async function removeToken(group, index) {
+  await req('/api/tokens/remove', {
+    method: 'DELETE',
+    body: JSON.stringify({ group, index })
+  });
+  loadTokens();
+  loadStatus();
+}
+ 
 if (TOKEN) showDash();
 </script>
 </body>
