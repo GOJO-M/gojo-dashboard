@@ -80,6 +80,22 @@
       </div>
     </div>
 
+        <!-- Token Manager -->
+    <div class="card">
+      <h2>Token Manager (Add / Remove Bot Tokens)</h2>
+      <div class="row">
+        <select id="tokGroup">
+          <option value="g1">Group g1 (gojo)</option>
+          <option value="g2">Group g2 (vicky)</option>
+          <option value="extra">Extra Tokens</option>
+        </select>
+        <button onclick="loadTokens()">Refresh Tokens</button>
+      </div>
+      <textarea id="tokInput" rows="4" placeholder="Paste bot token(s) here — one per line" style="width:100%;padding:10px;border-radius:8px;border:1px solid #2e3458;background:#0b0d18;color:#fff;margin-bottom:8px;font-family:monospace;"></textarea>
+      <button onclick="addTokens()">Add Tokens & Start Bots</button>
+      <div id="tokList" style="margin-top:10px;"></div>
+    </div>
+
     <!-- Authorized Users List -->
     <div class="card">
       <h2>Authorized Users (Synced with .users)</h2>
